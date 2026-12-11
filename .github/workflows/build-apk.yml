@@ -1,0 +1,58 @@
+
+name: Build NEXUS FILES APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Extract Android project
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -type f -name '*.zip' | head -n 1)
+          test -n "$ZIP_FILE" || exit 1
+          mkdir buildsrc
+          unzip -q "$ZIP_FILE" -d buildsrc
+          PROJECT_DIR=$(find buildsrc -name settings.gradle -printf '%h\n' | head -n 1)
+          test -n "$PROJECT_DIR" || exit 1
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        
+        uses: android-actions/setup-android@v4
+        with:
+        packages: platform-tools
+
+
+      - name: Install SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build APK
+        run: cd "$PROJECT_DIR" && gradle --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NEXUS-FILES-APK
+          path: buildsrc/**/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
